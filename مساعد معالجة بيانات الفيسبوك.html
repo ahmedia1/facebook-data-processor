@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مساعد معالجة بيانات فيسبوك</title>
+    <!-- Tailwind CSS for modern and responsive design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .message-box {
+            display: none;
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #4CAF50;
+            color: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            z-index: 1000;
+        }
+        .message-box.error {
+            background-color: #EF4444;
+        }
+        .drag-drop-area {
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.3s ease;
+        }
+        .drag-drop-area.highlight {
+            border-color: #3B82F6;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center">
+    <div class="bg-white p-8 rounded-xl shadow-lg w-full max-w-2xl mx-4 my-8">
+        <h1 class="text-3xl font-bold text-center mb-6 text-gray-800">مساعد معالجة بيانات فيسبوك</h1>
+        <p class="text-center text-gray-600 mb-6">
+            الصق الروابط وأسماء الحسابات والتعليقات في مربع النص أدناه أو اسحب ملفاً نصياً وأفلته هنا.
+        </p>
+        <p class="text-center text-sm text-gray-500 mb-6">
+            الأداة تتعامل الآن مع تنسيق البيانات الذي أرسلته بشكل تلقائي.
+        </p>
+
+        <div id="drop-area" class="drag-drop-area mb-6">
+            <input type="file" id="fileElem" multiple accept=".txt,.csv" class="hidden">
+            <label for="fileElem" class="cursor-pointer">
+                <p class="text-blue-500 font-bold">اسحب ملفاً وأفلته هنا أو انقر لتحميله</p>
+                <p class="text-gray-500 text-sm">(ملفات .txt أو CSV فقط)</p>
+            </label>
+        </div>
+        
+        <div class="mb-4">
+            <label for="postTopic" class="text-gray-700 font-medium">موضوع المنشور (اختياري):</label>
+            <input type="text" id="postTopic" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="مثال: طابعة ابسون 7830">
+        </div>
+        
+        <textarea id="rawData" class="w-full h-64 p-4 text-gray-700 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 transition duration-300 ease-in-out" placeholder="أو الصق هنا الروابط والأسماء والتعليقات..."></textarea>
+        
+        <div class="mt-6">
+            <label for="keywords" class="text-gray-700 font-medium">كلمات مفتاحية للتصنيف (افصل بينها بفاصلة):</label>
+            <input type="text" id="keywords" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500" placeholder="مثال: سعر, توصيل, قسط, موصل">
+        </div>
+
+        <div class="mt-6 flex flex-col sm:flex-row items-center justify-between space-y-4 sm:space-y-0">
+            <div class="flex-grow w-full sm:w-auto">
+                <label for="fileName" class="text-gray-700 font-medium">اسم الملف:</label>
+                <input type="text" id="fileName" value="meta_audience" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+            </div>
+            <div class="flex-grow w-full sm:w-auto sm:mr-4 mt-4 sm:mt-0">
+                <label for="fileType" class="text-gray-700 font-medium">صيغة الملف:</label>
+                <select id="fileType" class="mt-1 block w-full px-3 py-2 bg-white border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                    <option value="csv">CSV</option>
+                    <option value="txt">TXT</option>
+                </select>
+            </div>
+            <div class="flex-shrink-0 w-full sm:w-auto mt-4 sm:mt-0">
+                <button onclick="processData()" class="w-full bg-blue-600 text-white font-bold py-3 px-6 rounded-lg shadow-md hover:bg-blue-700 transition duration-300 ease-in-out">
+                    معالجة وتحميل
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="messageBox" class="message-box">
+        تمت المعالجة بنجاح!
+    </div>
+    <div id="errorPrompt" class="fixed bottom-4 left-4 hidden w-96 bg-red-100 text-red-700 border-red-400 border rounded-lg shadow-lg">
+        <div class="p-4">
+            <h3 class="font-bold">حدثت مشاكل أثناء المعالجة:</h3>
+            <p class="mt-2">يمكنك نسخ هذا البرومبت ووضعه في مربع الدردشة للحصول على المساعدة:</p>
+            <code id="errorPromptCode" class="block mt-2 p-2 bg-red-200 rounded-md text-red-800 text-sm overflow-auto"></code>
+            <button onclick="closeErrorPrompt()" class="mt-3 w-full bg-red-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-600 transition duration-300 ease-in-out">
+                إغلاق
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // =====================================================================================
+        // PART 1: DOM & Local Storage Management
+        // =====================================================================================
+
+        // Load settings and data from Local Storage on page load
+        window.onload = function() {
+            ['rawData', 'fileName', 'fileType', 'keywords', 'postTopic'].forEach(id => {
+                const savedValue = localStorage.getItem(id);
+                if (savedValue) {
+                    document.getElementById(id).value = savedValue;
+                }
+            });
+        };
+
+        // Save data and settings to Local Storage on input change
+        ['rawData', 'fileName', 'fileType', 'keywords', 'postTopic'].forEach(id => {
+            const element = document.getElementById(id);
+            if (element) {
+                element.addEventListener('input', function() {
+                    localStorage.setItem(id, this.value);
+                });
+            }
+        });
+
+        // Drag and drop functionality
+        const dropArea = document.getElementById('drop-area');
+        const fileElem = document.getElementById('fileElem');
+
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, preventDefaults, false);
+        });
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropArea.addEventListener(eventName, () => dropArea.classList.add('highlight'), false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropArea.addEventListener(eventName, () => dropArea.classList.remove('highlight'), false);
+        });
+
+        dropArea.addEventListener('drop', handleDrop, false);
+        fileElem.addEventListener('change', handleFileSelect, false);
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        function handleDrop(e) {
+            const files = e.dataTransfer.files;
+            handleFiles(files);
+        }
+
+        function handleFileSelect(e) {
+            const files = e.target.files;
+            handleFiles(files);
+        }
+
+        function handleFiles(files) {
+            if (files.length > 0) {
+                const file = files[0];
+                if (file.type === 'text/plain' || file.type === 'text/csv') {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const content = e.target.result;
+                        document.getElementById('rawData').value = content;
+                        localStorage.setItem('rawData', content);
+                        showMessage("تم تحميل الملف بنجاح!");
+                    };
+                    reader.readAsText(file);
+                } else {
+                    showMessage("الرجاء سحب ملف نصي (.txt) أو CSV فقط.", "error");
+                }
+            }
+        }
+
+        // =====================================================================================
+        // PART 2: Main Data Processing Logic
+        // =====================================================================================
+
+        function processData() {
+            let rawData = document.getElementById('rawData').value;
+            const fileNameInput = document.getElementById('fileName').value;
+            const fileType = document.getElementById('fileType').value;
+            const keywordsInput = document.getElementById('keywords').value;
+            const postTopicInput = document.getElementById('postTopic').value;
+
+            if (rawData.trim() === "") {
+                showMessage("الرجاء إدخال بيانات أولاً.", "error");
+                return;
+            }
+
+            // Remove empty lines and duplicates
+            const uniqueLines = [...new Set(rawData.split('\n').filter(line => line.trim() !== ''))];
+            rawData = uniqueLines.join('\n');
+            document.getElementById('rawData').value = rawData;
+
+            const lines = rawData.split('\n');
+            const errorLines = [];
+            const processedData = {};
+
+            const sentimentKeywords = {
+                'جمهور_سلبي': ['غالي', 'يخوف', 'مشكلة', 'سيء', 'غير جيد', 'ضعيف'],
+                'جمهور_شراء_ساخن': ['اريد', 'شراء', 'كم القسط', 'دفع عند الاستلام', 'احجز', 'اريد توصيل'],
+                'جمهور_استفسار_عام': ['تفاصيل', 'مواصفات', 'ميزات', 'نوع المنتج', 'شنو سعره'],
+                'جمهور_مهتم_بالاسعار': ['سعر', 'بيش', 'كم السعر']
+            };
+            const iraqiCities = ['موصل', 'بغداد', 'البصرة', 'الكوت', 'النجف', 'أربيل', 'سليمانية', 'دهوك', 'الأنبار', 'بابل', 'بابل', 'ديالى', 'ذي قار', 'كربلاء', 'كركوك', 'ميسان', 'المثنى', 'نينوى', 'القادسية', 'صلاح الدين', 'واسط', 'الرصافة', 'الكرخ'];
+            const keywords = keywordsInput.split(',').map(kw => kw.trim()).filter(kw => kw !== '');
+
+            // Skip the first line (header)
+            const dataLines = lines.slice(1);
+            
+            // Main loop to process each line
+            dataLines.forEach(line => {
+                const user = extractUserInfo(line, sentimentKeywords, iraqiCities, keywords, postTopicInput);
+                if (user && user.uid && user.fn) { // Ensure uid and fn are extracted
+                    // If the user already exists, merge the data. This handles multiple comments from the same user.
+                    if (processedData[user.uid]) {
+                        user.categories.forEach(cat => processedData[user.uid].categories.add(cat));
+                        user.phoneNumbers.forEach(num => processedData[user.uid].phoneNumbers.add(num));
+                        user.whatsappLinks.forEach(link => processedData[user.uid].whatsappLinks.add(link));
+                    } else {
+                        processedData[user.uid] = user;
+                    }
+                } else {
+                    errorLines.push(line);
+                }
+            });
+
+            generateAndDownloadFile(processedData, fileNameInput, fileType, errorLines);
+        }
+        
+        /**
+         * Extracts all user data from a single line of text using robust regex.
+         * @param {string} line The input line of text.
+         * @param {object} sentimentKeywords Predefined keywords for categorization.
+         * @param {string[]} iraqiCities A list of Iraqi cities.
+         * @param {string[]} customKeywords Custom keywords provided by the user.
+         * @param {string} postTopic The topic of the post.
+         * @returns {object|null} An object with user data or null if extraction fails.
+         */
+        function extractUserInfo(line, sentimentKeywords, iraqiCities, customKeywords, postTopic) {
+            let uid = "";
+            let fn = "";
+            let ln = "";
+            let city = "";
+            let comment = "";
+            
+            // Comprehensive regex to find any Facebook URL and capture the UID.
+            const urlRegex = /(?:https?:\/\/)?(?:www\.)?facebook\.com\/(?:groups\/\d+\/user\/(\d+)|profile\.php\?id=(\d+)|([^\/?]+))(?:\?.*)?/;
+            const urlMatch = line.match(urlRegex);
+
+            if (!urlMatch) {
+                return null; // Failed to find a valid Facebook link
+            }
+
+            // Extract the UID and remove any query parameters
+            uid = urlMatch[1] || urlMatch[2] || urlMatch[3];
+            uid = uid.split('?')[0];
+            
+            // Exclude groups/pages and some other non-user profiles
+            if (uid.includes('groups') || uid.includes('pages')) {
+                return null;
+            }
+
+            // Find the full URL in the line to determine where to split
+            const fullUrlMatch = line.match(urlRegex);
+            const url = fullUrlMatch[0];
+            
+            let namePart = "", commentPart = "";
+            const parts = line.split(/\t/);
+
+            // Logic to handle different tab-separated parts
+            if (parts.length >= 3) { // Case: URL \t Name \t Comment
+                namePart = parts[1].trim();
+                commentPart = parts[2].trim();
+            } else if (parts.length >= 2) { // Case: Name \t Comment or URL \t Name
+                // Check if the first part is a URL
+                if (parts[0].trim().startsWith("https://")) {
+                    namePart = parts[1].trim();
+                    commentPart = ""; // Assume no comment in this case
+                } else { // Assume it's Name \t Comment format
+                    namePart = parts[0].trim();
+                    commentPart = parts[1].trim();
+                }
+            } else { // Fallback for single-part lines
+                namePart = parts[0].trim();
+                commentPart = "";
+            }
+
+
+            // Fallback: If no comment is found after splitting, assume the name itself is the comment (for some formats)
+            if (!commentPart || commentPart.length === 0) {
+                commentPart = namePart;
+            }
+
+            // Extract city from the comment or name.
+            const combinedText = (namePart + ' ' + commentPart).toLowerCase();
+            const cityMatch = iraqiCities.find(c => combinedText.includes(c.toLowerCase()));
+            if (cityMatch) {
+                city = cityMatch;
+            }
+            
+            // The name can be split into first and last name.
+            const nameParts = namePart.split(/\s+/);
+            fn = nameParts.shift();
+            ln = nameParts.join(' ');
+            
+            const categories = new Set();
+            
+            for (const category in sentimentKeywords) {
+                const keywordsArray = sentimentKeywords[category];
+                if (keywordsArray.some(kw => combinedText.includes(kw.toLowerCase()))) {
+                    categories.add(category);
+                }
+            }
+            
+            customKeywords.forEach(kw => {
+                if (combinedText.includes(kw.toLowerCase())) {
+                    categories.add(kw);
+                }
+            });
+
+            if (postTopic) {
+                const topic = postTopic.trim();
+                categories.add(topic);
+            }
+
+            const phoneRegex = /(?:0|\+964)7(?:7|8|9)[0-9]{8}/g;
+            const whatsappRegex = /(?:https?:\/\/)?(?:www\.)?wa\.me\/?([0-9]+)/g;
+            
+            const phoneNumbers = new Set(combinedText.match(phoneRegex) || []);
+            const whatsappLinks = new Set(combinedText.match(whatsappRegex) || []);
+
+            return { uid, fn, ln, city, categories, phoneNumbers, whatsappLinks };
+        }
+
+        /**
+         * Generates and downloads the final CSV/TXT file.
+         * @param {object} processedData The object containing all processed user data.
+         * @param {string} fileNameInput The desired filename.
+         * @param {string} fileType The desired file type (csv or txt).
+         * @param {string[]} errorLines An array of lines that failed to process.
+         */
+        function generateAndDownloadFile(processedData, fileNameInput, fileType, errorLines) {
+            const metaHeader = "email,email,email,phone,phone,phone,madid,fn,ln,zip,ct,st,country,dob,doby,gen,age,uid,value,interests,whatsapp";
+            const finalData = [];
+            let totalPhonesFound = 0;
+
+            for (const uid in processedData) {
+                const data = processedData[uid];
+                const interestsString = [...data.categories].join(';');
+                const phoneString = [...data.phoneNumbers].join(';');
+                const whatsappString = [...data.whatsappLinks].join(';');
+                let row;
+                
+                if (fileType === 'csv') {
+                    row = `,,,,,,,${data.fn},${data.ln},,,${data.city ? data.city : ''},${data.city ? 'العراق' : ''},,,,,${uid},,${interestsString},${phoneString},${whatsappString}`;
+                } else {
+                    row = `${data.fn},${data.ln},${uid},${interestsString},${phoneString},${whatsappString}`;
+                }
+                finalData.push(row);
+                totalPhonesFound += data.phoneNumbers.size;
+            }
+            
+            const mainContent = [metaHeader, ...finalData].join('\n');
+            const mainFilename = `${fileNameInput || 'meta_audience'}.${fileType}`;
+            
+            downloadFile(mainContent, mainFilename, fileType);
+            
+            if (errorLines.length > 0) {
+                const errorPromptElement = document.getElementById('errorPrompt');
+                const errorPromptCodeElement = document.getElementById('errorPromptCode');
+                const errorText = `
+أنا أستخدم أداة معالجة بيانات فيسبوك. في آخر عملية معالجة، فشلت الأداة في التعامل مع ${errorLines.length} سطر.
+هذه هي الأسطر التي لم تتم معالجتها:
+- ${errorLines.join('\n- ')}
+الرجاء مساعدتي في تعديل هذه الأسطر أو تحسين الأداة للتعامل معها بشكل أفضل.
+`;
+                errorPromptCodeElement.textContent = errorText;
+                errorPromptElement.classList.remove('hidden');
+                showMessage(`تمت المعالجة، ولكن فشل في معالجة ${errorLines.length} سطر.`, "error");
+            } else {
+                document.getElementById('errorPrompt').classList.add('hidden');
+                showMessage(`تمت المعالجة بنجاح! تم العثور على ${totalPhonesFound} رقم هاتف.`, "success");
+            }
+        }
+
+        // =====================================================================================
+        // PART 3: Utility Functions
+        // =====================================================================================
+
+        function downloadFile(content, filename, fileType) {
+            let mimeType = 'text/csv;charset=utf-8;';
+            if (fileType === 'txt') {
+                mimeType = 'text/plain;charset=utf-8;';
+            }
+            
+            if (fileType === 'csv') {
+                const bom = '\ufeff';
+                content = bom + content;
+            }
+
+            const blob = new Blob([content], { type: mimeType });
+            const link = document.createElement('a');
+            if (link.download !== undefined) {
+                const url = URL.createObjectURL(blob);
+                link.setAttribute('href', url);
+                link.setAttribute('download', filename);
+                link.style.visibility = 'hidden';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+        }
+
+        function showMessage(message, type = "success") {
+            const msgBox = document.getElementById('messageBox');
+            msgBox.textContent = message;
+            msgBox.className = 'message-box';
+            if (type === "error") {
+                msgBox.classList.add('error');
+            }
+            msgBox.style.display = 'block';
+            setTimeout(() => {
+                msgBox.style.display = 'none';
+            }, 5000);
+        }
+
+        function closeErrorPrompt() {
+            document.getElementById('errorPrompt').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
